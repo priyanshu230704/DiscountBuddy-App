@@ -308,13 +308,42 @@ class FirebaseMessagingService {
     await _registerTokenWithBackend(newToken);
   }
 
-  /// Register token after user login
+  /// Register token after user login.
+  ///
+  /// Always re-POSTs (the backend upserts and transfers ownership), even when the
+  /// same token string was synced earlier: after a logout/auto-logout or an
+  /// account switch the server row may belong to another user or be inactive.
   Future<void> registerTokenAfterLogin() async {
+    _fcmSyncedWithBackend = null;
     if (_fcmToken != null) {
       await _registerTokenWithBackend(_fcmToken!);
     } else {
       await _getFCMToken();
     }
+  }
+
+  /// Re-assert this device's FCM registration (app resume). Cheap and idempotent:
+  /// repairs a token the backend deactivated or that failed to register earlier.
+  Future<void> ensureRegistered() async {
+    try {
+      if (!await _authService.isLoggedIn()) return;
+      _fcmSyncedWithBackend = null;
+      final token = _fcmToken ?? await _messaging.getToken();
+      if (token == null || token.isEmpty) return;
+      _fcmToken = token;
+      await _registerTokenWithBackend(token);
+    } catch (e) {
+      debugPrint('❌ ensureRegistered failed: $e');
+    }
+  }
+
+  /// The session ended without the normal logout flow (refresh token rejected).
+  /// Forget what we synced and drop the FCM token so the next login gets a fresh
+  /// token bound to that account, and the old account stops receiving pushes.
+  Future<void> onSessionEnded() async {
+    _fcmSyncedWithBackend = null;
+    _fcmToken = null;
+    await _deleteFcmTokenSafely();
   }
 
   /// Deactivate token on logout
@@ -353,6 +382,7 @@ class FirebaseMessagingService {
       debugPrint('❌ Error in deactivateCurrentDevice: $e');
     } finally {
       _fcmSyncedWithBackend = null;
+      _fcmToken = null;
     }
   }
 

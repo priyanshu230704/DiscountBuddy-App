@@ -12,7 +12,25 @@ class AuthProvider extends ChangeNotifier {
   static final AuthProvider _instance = AuthProvider._internal();
   factory AuthProvider() => _instance;
   AuthProvider._internal() {
+    _authService.onSessionExpired = _handleSessionExpired;
     _initializeAuth();
+  }
+
+  /// The refresh token was rejected and AuthService already wiped storage:
+  /// reset push registration state and flip the UI to logged-out.
+  Future<void> _handleSessionExpired() async {
+    try {
+      await FirebaseMessagingService().onSessionEnded();
+    } catch (e) {
+      debugPrint('DEBUG AuthProvider._handleSessionExpired: $e');
+    }
+    _user.value = null;
+    _isAuthenticated.value = false;
+    _isGuestMode.value = false;
+    _userRole.value = 'customer';
+    notifyListeners();
+    AnalyticsService.instance.setUserId(null);
+    AnalyticsService.instance.setUserType(null);
   }
 
   final AuthService _authService = AuthService();
@@ -91,12 +109,18 @@ class AuthProvider extends ChangeNotifier {
             'DEBUG AuthProvider._initializeAuth: Logged in as user=${user.email}, _userRole=${_userRole.value}, isAdmin=$isAdmin',
           );
         } else {
-          await _authService.logout();
+          // Only wipe the session if it is really gone (refresh token rejected ->
+          // AuthService already cleared storage). On a transient failure (offline,
+          // 5xx) keep the stored tokens so the next launch can recover.
+          if (await _authService.isLoggedIn()) {
+            debugPrint(
+              'DEBUG AuthProvider._initializeAuth: could not load user (transient), keeping stored session',
+            );
+          } else {
+            await _authService.logout();
+          }
           _isAuthenticated.value = false;
           _userRole.value = 'customer';
-          debugPrint(
-            'DEBUG AuthProvider._initializeAuth: login failed after fallback attempts, logging out',
-          );
         }
       } else {
         _isAuthenticated.value = false;
@@ -435,6 +459,12 @@ class AuthProvider extends ChangeNotifier {
         _user.value = user;
         notifyListeners();
       } else {
+        // Refresh token was rejected -> AuthService already wiped the session.
+        if (!await _authService.isLoggedIn()) {
+          debugPrint('DEBUG AuthProvider.refreshUser: session ended, logging out');
+          await logout();
+          return;
+        }
         // If getting user from network failed but didn't throw an auth error,
         // we might be offline. Let's see if we have them cached.
         final cachedUser = await _authService.getStoredUser();
@@ -446,8 +476,10 @@ class AuthProvider extends ChangeNotifier {
     } catch (e) {
       // Only logout if it's explicitly an unauthorized error, otherwise keep current session alive
       final errorStr = e.toString().toLowerCase();
-      if (errorStr.contains('401') || errorStr.contains('unauthorized')) {
-        debugPrint('DEBUG AuthProvider.refreshUser: Unauthorized error, logging out... ($e)');
+      if ((errorStr.contains('401') || errorStr.contains('unauthorized')) &&
+          !await _authService.isLoggedIn()) {
+        // The refresh attempt already ended the session (refresh token rejected).
+        debugPrint('DEBUG AuthProvider.refreshUser: Unauthorized and session gone, logging out... ($e)');
         await logout();
       } else {
         debugPrint('DEBUG AuthProvider.refreshUser: Non-auth error while refreshing user, preserving session ($e)');

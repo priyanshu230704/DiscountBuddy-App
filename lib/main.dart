@@ -121,20 +121,31 @@ class DiscountBuddyApp extends StatefulWidget {
   State<DiscountBuddyApp> createState() => _DiscountBuddyAppState();
 }
 
-class _DiscountBuddyAppState extends State<DiscountBuddyApp> {
+class _DiscountBuddyAppState extends State<DiscountBuddyApp>
+    with WidgetsBindingObserver {
   final ThemeProvider _themeProvider = ThemeProvider();
   final AuthProvider _authProvider = AuthProvider();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _authProvider.addListener(_authStateChanged);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _authProvider.removeListener(_authStateChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Re-assert push registration whenever the app comes back to the foreground.
+    if (state == AppLifecycleState.resumed && Firebase.apps.isNotEmpty) {
+      FirebaseMessagingService().ensureRegistered();
+    }
   }
 
   void _authStateChanged() {

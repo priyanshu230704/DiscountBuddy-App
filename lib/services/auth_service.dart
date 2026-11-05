@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import '../models/api_user.dart';
 import '../config/api_endpoints.dart';
 import '../config/environment.dart';
+import 'device_id_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
@@ -459,9 +460,18 @@ class AuthService {
     try {
       final refreshToken = await getRefreshToken();
       if (refreshToken != null && refreshToken.isNotEmpty) {
+        String? deviceId;
+        try {
+          deviceId = await DeviceIdService.getOrCreate();
+        } catch (_) {}
         await _apiService.post(
           ApiEndpoints.logout,
-          body: {'refresh': refreshToken},
+          // device_id lets the backend stop pushes to this install on every
+          // logout path (including automatic ones).
+          body: {
+            'refresh': refreshToken,
+            if (deviceId != null && deviceId.isNotEmpty) 'device_id': deviceId,
+          },
         );
       }
     } catch (e) {
@@ -569,7 +579,20 @@ class AuthService {
     }
   }
 
-  /// Refresh access token
+  /// Called after the session was ended automatically (refresh token rejected),
+  /// so UI state and push registration can be reset. Set by AuthProvider.
+  Future<void> Function()? onSessionExpired;
+
+  /// HTTP statuses from the refresh endpoint that mean the refresh token itself
+  /// is invalid/expired/blacklisted (the session is really over).
+  static const Set<int> _refreshRejectedStatuses = {400, 401, 403};
+
+  /// Refresh access token.
+  ///
+  /// The session is only ended when the server explicitly rejects the refresh
+  /// token. Network errors, timeouts and 5xx responses (deploys, server under
+  /// memory pressure, bad signal) keep the user logged in so the next request can
+  /// retry; previously any failure here wiped the session (random auto-logout).
   Future<bool> refreshAccessToken() async {
     try {
       final refreshToken = await getRefreshToken();
@@ -589,14 +612,34 @@ class AuthService {
       await _storage.write(key: _accessTokenKey, value: newAccessToken);
       _apiService.setAuthToken(newAccessToken);
 
-      return true;
-    } catch (e) {
-      if (Environment.enableLogging) {
-        debugPrint('Refresh access token failed: $e');
+      // The backend rotates refresh tokens (sliding session): always keep the
+      // newest one, otherwise the session still dies at the original expiry.
+      final rotatedRefresh = response['refresh'];
+      if (rotatedRefresh is String && rotatedRefresh.isNotEmpty) {
+        await _storage.write(key: _refreshTokenKey, value: rotatedRefresh);
       }
-      // If refresh fails, it could be the 7-day limit or other issue
-      // Logout user to clean up local state
-      await logout();
+
+      return true;
+    } on ApiException catch (e) {
+      if (Environment.enableLogging) {
+        debugPrint('Refresh access token failed: ${e.statusCode} $e');
+      }
+      if (e.statusCode != null && _refreshRejectedStatuses.contains(e.statusCode)) {
+        // Refresh token expired / revoked: the session is genuinely over.
+        // Drop the stale access token first so the logout call below can't
+        // trigger another 401 -> refresh cycle while this refresh is in flight.
+        _apiService.removeAuthToken();
+        await logout();
+        try {
+          await onSessionExpired?.call();
+        } catch (_) {}
+      }
+      return false;
+    } catch (e) {
+      // Offline, timeout, malformed body, storage hiccup: keep the session.
+      if (Environment.enableLogging) {
+        debugPrint('Refresh access token failed (transient, keeping session): $e');
+      }
       return false;
     }
   }

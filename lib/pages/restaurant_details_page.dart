@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:discount_buddy/config/environment.dart';
+import 'package:discount_buddy/core/duo/adaptive_back_button.dart';
 import 'package:discount_buddy/design/app_spacing.dart';
 import 'package:discount_buddy/models/loyalty_card.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -578,25 +579,31 @@ class _RestaurantDetailsPageState extends State<RestaurantDetailsPage> {
             expandedHeight: 300,
             pinned: false,
             backgroundColor: Colors.transparent,
-            leading: Container(
-              margin: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: IconButton(
-                icon: const Icon(
-                  Icons.arrow_back,
-                  color: AppColors.textPrimary,
+            leading: AdaptiveBackButton(
+              onPressed: () => Navigator.pop(context),
+              icon: Icons.arrow_back,
+              iconColor: AppColors.textPrimary,
+              backgroundColor: AppColors.surface,
+              child: Container(
+                margin: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.1),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
-                onPressed: () => Navigator.pop(context),
+                child: IconButton(
+                  icon: const Icon(
+                    Icons.arrow_back,
+                    color: AppColors.textPrimary,
+                  ),
+                  onPressed: () => Navigator.pop(context),
+                ),
               ),
             ),
             flexibleSpace: FlexibleSpaceBar(
@@ -1804,8 +1811,9 @@ class _RestaurantDetailsPageState extends State<RestaurantDetailsPage> {
                           LoginRequiredSheet.show(context);
                           return;
                         }
-                        final hasDeal =
-                            restaurant.activeDeals.any((d) => d.type != 'none');
+                        final hasDeal = restaurant.activeDeals.any(
+                          (d) => d.type != 'none',
+                        );
                         AnalyticsService.instance.redeemStarted(
                           restaurantId: restaurant.id,
                           type: hasDeal ? 'deal' : 'loyalty_visit',
@@ -2378,10 +2386,7 @@ class MenuPopup extends StatelessWidget {
       PageRouteBuilder(
         opaque: true,
         pageBuilder: (context, animation, secondaryAnimation) {
-          return _MenuImageZoomViewer(
-            imageUrls: urls,
-            initialIndex: index,
-          );
+          return _MenuImageZoomViewer(imageUrls: urls, initialIndex: index);
         },
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(opacity: animation, child: child);
@@ -2496,10 +2501,7 @@ class _ZoomableNetworkImage extends StatefulWidget {
   final String imageUrl;
   final ValueChanged<bool>? onZoomChanged;
 
-  const _ZoomableNetworkImage({
-    required this.imageUrl,
-    this.onZoomChanged,
-  });
+  const _ZoomableNetworkImage({required this.imageUrl, this.onZoomChanged});
 
   @override
   State<_ZoomableNetworkImage> createState() => _ZoomableNetworkImageState();
@@ -2516,15 +2518,16 @@ class _ZoomableNetworkImageState extends State<_ZoomableNetworkImage>
   @override
   void initState() {
     super.initState();
-    _animationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-    )..addListener(() {
-        final animation = _animation;
-        if (animation != null) {
-          _transformationController.value = animation.value;
-        }
-      });
+    _animationController =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 200),
+        )..addListener(() {
+          final animation = _animation;
+          if (animation != null) {
+            _transformationController.value = animation.value;
+          }
+        });
   }
 
   @override
@@ -2554,12 +2557,10 @@ class _ZoomableNetworkImageState extends State<_ZoomableNetworkImage>
         ? Matrix4.identity()
         : _zoomInAt(position, 2.5);
 
-    _animation = Matrix4Tween(
-      begin: _transformationController.value,
-      end: end,
-    ).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
-    );
+    _animation = Matrix4Tween(begin: _transformationController.value, end: end)
+        .animate(
+          CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
+        );
     _animationController.forward(from: 0).whenComplete(_notifyZoomChanged);
   }
 
@@ -2580,11 +2581,8 @@ class _ZoomableNetworkImageState extends State<_ZoomableNetworkImage>
             placeholder: (context, url) => const Center(
               child: CircularProgressIndicator(color: Colors.white),
             ),
-            errorWidget: (context, url, error) => const Icon(
-              Icons.broken_image,
-              color: Colors.white54,
-              size: 64,
-            ),
+            errorWidget: (context, url, error) =>
+                const Icon(Icons.broken_image, color: Colors.white54, size: 64),
           ),
         ),
       ),
@@ -2942,7 +2940,9 @@ class _OpeningDayRow extends StatelessWidget {
                               fontSize: 14,
                               fontWeight: weight,
                               color: timeColor,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ),

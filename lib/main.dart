@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'config/environment.dart';
+import 'core/duo/duo_display_service.dart';
+import 'core/duo/duo_vertical_nav_bar.dart';
+import 'core/layout/adaptive_window_frame.dart';
 import 'providers/theme_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/connectivity_provider.dart';
@@ -32,7 +37,7 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     debugPrint('Error initializing Firebase in background handler: $e');
   }
   debugPrint('Handling background message: ${message.messageId}');
-  
+
   // Increment unread count in background persistent storage
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -83,8 +88,10 @@ void main() async {
     ),
   );
 
-  // Lock app to portrait orientation
-  SystemChrome.setPreferredOrientations([
+  // Phones stay portrait. Await this so a later Duo update is the last
+  // orientation request; otherwise this call can land after it and lock
+  // the rotated Duo sideways.
+  await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
@@ -131,6 +138,7 @@ class _DiscountBuddyAppState extends State<DiscountBuddyApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _authProvider.addListener(_authStateChanged);
+    unawaited(DuoDisplayService.instance.start());
   }
 
   @override
@@ -171,12 +179,23 @@ class _DiscountBuddyAppState extends State<DiscountBuddyApp>
             initialRoute: AppPages.initial,
             getPages: AppPages.routes,
             initialBinding: InitialBinding(),
+            navigatorObservers: [duoRouteObserver],
+            routingCallback: (_) {
+              DuoDisplayService.instance.syncNavigationChrome();
+            },
             builder: (context, child) {
+              final mediaQuery = MediaQuery.of(context);
               return MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.noScaling,
+                data: mediaQuery.copyWith(textScaler: TextScaler.noScaling),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AdaptiveWindowFrame(
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                    const DuoVerticalNavHost(),
+                  ],
                 ),
-                child: child!,
               );
             },
           );

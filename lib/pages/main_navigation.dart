@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'dart:math' as math;
 
+import 'package:discount_buddy/core/duo/duo_display_service.dart';
 import 'package:discount_buddy/theme/app_colors.dart';
 import '../core/analytics/analytics_events.dart';
 import '../core/analytics/analytics_service.dart';
@@ -44,8 +45,33 @@ class MainNavigationState extends State<MainNavigation> {
       _currentIndex = index;
     });
     _logTabScreen(index);
+    _publishDuoChrome();
   }
+
   late int _currentIndex;
+  late final int _duoTabsId;
+
+  static const List<DuoNavTab> _customerTabs = [
+    DuoNavTab(label: 'Home', icon: Icons.home_outlined, activeIcon: Icons.home),
+    DuoNavTab(
+      label: 'Search',
+      icon: Icons.search_outlined,
+      activeIcon: Icons.search,
+    ),
+    DuoNavTab(
+      label: 'Bookings',
+      icon: Icons.calendar_today_outlined,
+      activeIcon: Icons.calendar_today,
+    ),
+    DuoNavTab(label: 'Profile', asset: 'assets/svg/profile.svg'),
+  ];
+
+  static const List<DuoNavTab> _merchantTabs = [
+    DuoNavTab(label: 'Dashboard', asset: 'assets/svg/dashboard.svg'),
+    DuoNavTab(label: 'Restaurants', asset: 'assets/svg/restaurant.svg'),
+    DuoNavTab(label: 'Menu', asset: 'assets/svg/tray_701965.svg'),
+    DuoNavTab(label: 'Profile', asset: 'assets/svg/profile.svg'),
+  ];
 
   /// Tabs live inside an IndexedStack, so Firebase's route observer never
   /// sees them. Log a screen_view manually on every tab change.
@@ -70,6 +96,7 @@ class MainNavigationState extends State<MainNavigation> {
     }
     if (name != null) AnalyticsService.instance.logScreenView(name);
   }
+
   final AuthProvider _authProvider = AuthProvider();
   final Map<int, Widget> _pageCache = {};
   DateTime? _lastPressedAt;
@@ -78,8 +105,9 @@ class MainNavigationState extends State<MainNavigation> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _duoTabsId = DuoDisplayService.instance.allocateChromeId();
     _authProvider.addListener(_onAuthStateChanged);
-    
+
     // Check initial state in case we were built while already logged out
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -90,9 +118,45 @@ class MainNavigationState extends State<MainNavigation> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _publishDuoChrome();
+  }
+
+  @override
   void dispose() {
+    DuoDisplayService.instance.removeShellTabs(_duoTabsId);
     _authProvider.removeListener(_onAuthStateChanged);
     super.dispose();
+  }
+
+  void _publishDuoChrome() {
+    if (!mounted) return;
+    DuoDisplayService.instance.upsertShellTabs(
+      id: _duoTabsId,
+      route: ModalRoute.of(context),
+      currentIndex: _currentIndex,
+      tabs: _authProvider.isMerchant ? _merchantTabs : _customerTabs,
+      onTabSelected: _onTabSelected,
+    );
+  }
+
+  void _onTabSelected(int index) {
+    if (_authProvider.isGuestMode && (index == 2 || index == 3)) {
+      LoginRequiredSheet.show(
+        context,
+        isClosable: false,
+        onBackToHome: () {
+          Navigator.pop(context);
+          changeIndex(0);
+        },
+      );
+      return;
+    }
+    changeIndex(index);
+    if (index == 3) {
+      ProfilePage.onTabActivated.add(null);
+    }
   }
 
   void _onAuthStateChanged() {
@@ -174,10 +238,7 @@ class MainNavigationState extends State<MainNavigation> {
           if (didPop) return;
 
           if (_currentIndex != 0) {
-            setState(() {
-              _currentIndex = 0;
-            });
-            _logTabScreen(0);
+            changeIndex(0);
             return;
           }
 
@@ -189,7 +250,9 @@ class MainNavigationState extends State<MainNavigation> {
               SnackBar(
                 content: const Text('Press back again to exit'),
                 behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 duration: const Duration(seconds: 2),
               ),
             );
@@ -208,189 +271,174 @@ class MainNavigationState extends State<MainNavigation> {
               return const SizedBox.shrink();
             }),
           ),
-          bottomNavigationBar: MediaQuery.removeViewPadding(
-            context: context,
-            removeBottom: true,
-            child: Padding(
-              padding: EdgeInsets.only(bottom: bottomNavInset),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 20,
-                      offset: const Offset(0, -4),
+          bottomNavigationBar: ListenableBuilder(
+            listenable: DuoDisplayService.instance,
+            builder: (context, _) {
+              if (DuoDisplayService.instance.presentsVertically) {
+                return const SizedBox.shrink();
+              }
+              return MediaQuery.removeViewPadding(
+                context: context,
+                removeBottom: true,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: bottomNavInset),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 20,
+                          offset: const Offset(0, -4),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: BottomNavigationBar(
-                  elevation: 0,
-                  type: BottomNavigationBarType.fixed,
-                  backgroundColor: AppColors.surface,
-                  selectedItemColor: AppColors.primary,
-                  unselectedItemColor: const Color(0xFF9CA3AF),
-                  selectedLabelStyle: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
+                    child: BottomNavigationBar(
+                      elevation: 0,
+                      type: BottomNavigationBarType.fixed,
+                      backgroundColor: AppColors.surface,
+                      selectedItemColor: AppColors.primary,
+                      unselectedItemColor: const Color(0xFF9CA3AF),
+                      selectedLabelStyle: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                      unselectedLabelStyle: const TextStyle(
+                        fontWeight: FontWeight.w500,
+                        fontSize: 12,
+                      ),
+                      currentIndex: _currentIndex,
+                      onTap: _onTabSelected,
+                      items: isMerchant
+                          ? [
+                              BottomNavigationBarItem(
+                                icon: SvgPicture.asset(
+                                  'assets/svg/dashboard.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    Color(0xFF9CA3AF),
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                activeIcon: SvgPicture.asset(
+                                  'assets/svg/dashboard.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    AppColors.primary,
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                label: 'Dashboard',
+                              ),
+                              BottomNavigationBarItem(
+                                icon: SvgPicture.asset(
+                                  'assets/svg/restaurant.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    Color(0xFF9CA3AF),
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                activeIcon: SvgPicture.asset(
+                                  'assets/svg/restaurant.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    AppColors.primary,
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                label: 'Restaurants',
+                              ),
+                              BottomNavigationBarItem(
+                                icon: SvgPicture.asset(
+                                  'assets/svg/tray_701965.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    Color(0xFF9CA3AF),
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                activeIcon: SvgPicture.asset(
+                                  'assets/svg/tray_701965.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    AppColors.primary,
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                label: 'Menu',
+                              ),
+                              BottomNavigationBarItem(
+                                icon: SvgPicture.asset(
+                                  'assets/svg/profile.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    Color(0xFF9CA3AF),
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                activeIcon: SvgPicture.asset(
+                                  'assets/svg/profile.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    AppColors.primary,
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                label: 'Profile',
+                              ),
+                            ]
+                          : [
+                              const BottomNavigationBarItem(
+                                icon: Icon(Icons.home_outlined),
+                                activeIcon: Icon(Icons.home),
+                                label: 'Home',
+                              ),
+                              const BottomNavigationBarItem(
+                                icon: Icon(Icons.search_outlined),
+                                activeIcon: Icon(Icons.search),
+                                label: 'Search',
+                              ),
+                              const BottomNavigationBarItem(
+                                icon: Icon(Icons.calendar_today_outlined),
+                                activeIcon: Icon(Icons.calendar_today),
+                                label: 'Bookings',
+                              ),
+                              BottomNavigationBarItem(
+                                icon: SvgPicture.asset(
+                                  'assets/svg/profile.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    Color(0xFF9CA3AF),
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                activeIcon: SvgPicture.asset(
+                                  'assets/svg/profile.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: const ColorFilter.mode(
+                                    AppColors.primary,
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                                label: 'Profile',
+                              ),
+                            ],
+                    ),
                   ),
-                  unselectedLabelStyle: const TextStyle(
-                    fontWeight: FontWeight.w500,
-                    fontSize: 12,
-                  ),
-                  currentIndex: _currentIndex,
-                  onTap: (index) {
-                    if (_authProvider.isGuestMode &&
-                        (index == 2 || index == 3)) {
-                      LoginRequiredSheet.show(
-                        context,
-                        isClosable: false,
-                        onBackToHome: () {
-                          Navigator.pop(context);
-                          setState(() {
-                            _currentIndex = 0;
-                          });
-                          _logTabScreen(0);
-                        },
-                      );
-                      return;
-                    }
-                    setState(() {
-                      _currentIndex = index;
-                    });
-                    _logTabScreen(index);
-                    if (index == 3) {
-                      ProfilePage.onTabActivated.add(null);
-                    }
-                  },
-                  items: isMerchant
-                      ? [
-                          BottomNavigationBarItem(
-                            icon: SvgPicture.asset(
-                              'assets/svg/dashboard.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                Color(0xFF9CA3AF),
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            activeIcon: SvgPicture.asset(
-                              'assets/svg/dashboard.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                AppColors.primary,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            label: 'Dashboard',
-                          ),
-                          BottomNavigationBarItem(
-                            icon: SvgPicture.asset(
-                              'assets/svg/restaurant.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                Color(0xFF9CA3AF),
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            activeIcon: SvgPicture.asset(
-                              'assets/svg/restaurant.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                AppColors.primary,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            label: 'Restaurants',
-                          ),
-                          BottomNavigationBarItem(
-                            icon: SvgPicture.asset(
-                              'assets/svg/tray_701965.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                Color(0xFF9CA3AF),
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            activeIcon: SvgPicture.asset(
-                              'assets/svg/tray_701965.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                AppColors.primary,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            label: 'Menu',
-                          ),
-                          BottomNavigationBarItem(
-                            icon: SvgPicture.asset(
-                              'assets/svg/profile.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                Color(0xFF9CA3AF),
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            activeIcon: SvgPicture.asset(
-                              'assets/svg/profile.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                AppColors.primary,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            label: 'Profile',
-                          ),
-                        ]
-                      : [
-                          const BottomNavigationBarItem(
-                            icon: Icon(Icons.home_outlined),
-                            activeIcon: Icon(Icons.home),
-                            label: 'Home',
-                          ),
-                          const BottomNavigationBarItem(
-                            icon: Icon(Icons.search_outlined),
-                            activeIcon: Icon(Icons.search),
-                            label: 'Search',
-                          ),
-                          const BottomNavigationBarItem(
-                            icon: Icon(Icons.calendar_today_outlined),
-                            activeIcon: Icon(Icons.calendar_today),
-                            label: 'Bookings',
-                          ),
-                          BottomNavigationBarItem(
-                            icon: SvgPicture.asset(
-                              'assets/svg/profile.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                Color(0xFF9CA3AF),
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            activeIcon: SvgPicture.asset(
-                              'assets/svg/profile.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: const ColorFilter.mode(
-                                AppColors.primary,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            label: 'Profile',
-                          ),
-                        ],
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),

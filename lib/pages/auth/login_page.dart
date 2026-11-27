@@ -238,8 +238,17 @@ class _LoginPageState extends State<LoginPage> {
               key:  ValueKey('login_layout_builder'),
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
-                final scale = (width / 390).clamp(0.7, 1.05);
+                // Short Duo windows (landscape inner display, and the taller
+                // screen with the side rail) cannot show the social buttons
+                // under the spacious phone layout. Compact spacing plus a
+                // scale-down keeps them on screen. Taller phones still scroll.
+                final compact =
+                    !isKeyboardOpen && constraints.maxHeight < 840;
+                final scale = compact
+                    ? (width / 390).clamp(0.8, 1.0)
+                    : (width / 390).clamp(0.7, 1.05);
                 final cardMaxWidth = 400.0 * scale;
+                final tight = isKeyboardOpen || compact;
 
                 return SizedBox(
                   height: constraints.maxHeight,
@@ -290,17 +299,19 @@ class _LoginPageState extends State<LoginPage> {
                         key:  ValueKey('login_safe_area'),
                         child: Form(
                           key: _formKey,
-                          child: SingleChildScrollView(
-                            physics: const BouncingScrollPhysics(),
+                          child: _fitLoginForm(
+                            compact: compact,
+                            width: width -
+                                MediaQuery.paddingOf(context).horizontal,
                             child: Padding(
                               padding: EdgeInsets.symmetric(horizontal: 24 * scale),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  SizedBox(height: (isKeyboardOpen ? 20 : 60) * scale),
+                                  SizedBox(height: (tight ? 12 : 60) * scale),
                                   
 
-                                SizedBox(height: 16 * scale),
+                                SizedBox(height: (compact ? 8 : 16) * scale),
                                 
                                 // Logo and Text Section
                                 Column(
@@ -311,8 +322,8 @@ class _LoginPageState extends State<LoginPage> {
                                       child: AnimatedContainer(
                                         duration:  Duration(milliseconds: 300),
                                         curve: Curves.easeOutCubic,
-                                        width: (isKeyboardOpen ? 64 : 88) * scale,
-                                        height: (isKeyboardOpen ? 64 : 88) * scale,
+                                        width: (tight ? 64 : 88) * scale,
+                                        height: (tight ? 64 : 88) * scale,
                                         decoration: BoxDecoration(
                                           color: Colors.white,
                                           borderRadius: BorderRadius.circular(20 * scale),
@@ -338,13 +349,13 @@ class _LoginPageState extends State<LoginPage> {
                                       ),
                                     ),
                                     
-                                    SizedBox(height: (isKeyboardOpen ? 8 : 14) * scale),
+                                    SizedBox(height: (tight ? 8 : 14) * scale),
                                     
                                     Text(
                                       'Welcome back',
                                       textAlign: TextAlign.center,
                                       style: AppTypography.title.copyWith(
-                                        fontSize: 36,
+                                        fontSize: compact ? 28 : 36,
                                         fontWeight: FontWeight.w800,
                                         color: AppColors.textPrimary,
                                         letterSpacing: -1.0,
@@ -367,7 +378,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ],
                                 ),
                                 
-                                 SizedBox(height: 32 * scale),
+                                 SizedBox(height: (compact ? 16 : 32) * scale),
                                 
                                 // Main Card
                                 Center(
@@ -388,7 +399,7 @@ class _LoginPageState extends State<LoginPage> {
                                       ),
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 28 * scale,
-                                        vertical: (isKeyboardOpen ? 24 : 32) * scale,
+                                        vertical: (tight ? 20 : 32) * scale,
                                       ),
                                       child: Column(
                                         mainAxisSize: MainAxisSize.min,
@@ -401,9 +412,9 @@ class _LoginPageState extends State<LoginPage> {
                                             keyboardType: TextInputType.emailAddress,
                                             focusNode: _emailFocusNode,
                                             scale: scale,
-                                            isSmall: isKeyboardOpen,
+                                            isSmall: tight,
                                           ),
-                                          SizedBox(height: 16 * scale),
+                                          SizedBox(height: (compact ? 10 : 16) * scale),
                                           _buildInputField(
                                             key: _passwordKey,
                                             controller: _passwordController,
@@ -411,7 +422,7 @@ class _LoginPageState extends State<LoginPage> {
                                             obscureText: _obscurePassword,
                                             focusNode: _passwordFocusNode,
                                             scale: scale,
-                                            isSmall: isKeyboardOpen,
+                                            isSmall: tight,
                                             suffixIcon: IconButton(
                                               onPressed: () {
                                                 setState(() {
@@ -427,7 +438,7 @@ class _LoginPageState extends State<LoginPage> {
                                               ),
                                             ),
                                           ),
-                                          SizedBox(height: 18 * scale),
+                                          SizedBox(height: (compact ? 10 : 18) * scale),
                                           Align(
                                             alignment: Alignment.centerRight,
                                             child: TextButton(
@@ -447,12 +458,12 @@ class _LoginPageState extends State<LoginPage> {
                                               ),
                                             ),
                                           ),
-                                          SizedBox(height: 18 * scale),
+                                          SizedBox(height: (compact ? 12 : 18) * scale),
                                           // Login Button (Animated)
                                           AnimatedContainer(
                                             duration:  Duration(milliseconds: 300),
                                             curve: Curves.easeOutCubic,
-                                            height: (isKeyboardOpen ? 48 : 56) * scale,
+                                            height: (tight ? 48 : 56) * scale,
                                             decoration: BoxDecoration(
                                               gradient: AppColors.purpleGradient,
                                             borderRadius: BorderRadius.circular(18 * scale),
@@ -495,7 +506,7 @@ class _LoginPageState extends State<LoginPage> {
                                                     ),
                                             ),
                                           ),
-                                          SizedBox(height: (isKeyboardOpen ? 18 : 24) * scale),
+                                          SizedBox(height: (tight ? 14 : 24) * scale),
                                           Row(
                                             children: [
                                               Expanded(child: Divider(color: AppColors.textDisabled.withValues(alpha: 0.3))),
@@ -513,7 +524,7 @@ class _LoginPageState extends State<LoginPage> {
                                               Expanded(child: Divider(color: AppColors.textDisabled.withValues(alpha: 0.3))),
                                             ],
                                           ),
-                                          SizedBox(height: (isKeyboardOpen ? 18 : 24) * scale),
+                                          SizedBox(height: (tight ? 14 : 24) * scale),
                                           if (!kIsWeb && Platform.isAndroid)
                                             _buildFullSocialButton(
                                               icon: 'assets/svg/google.svg',
@@ -540,37 +551,41 @@ class _LoginPageState extends State<LoginPage> {
                                                 ],
                                               ],
                                             ),
-                                           SizedBox(height: 18 * scale),
+                                           SizedBox(height: (compact ? 10 : 18) * scale),
                                           // NEW HERE? CREATE ACCOUNT
-                                          Row(
-                                            mainAxisAlignment: MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                'New here?',
-                                                 style: AppTypography.bodySmall.copyWith(
-                                                   color: AppColors.textSecondary.withValues(alpha: 0.8),
-                                                   fontSize: 14 * scale,
-                                                   fontWeight: FontWeight.w500,
-                                                 ),
-                                              ),
-                                              TextButton(
-                                                onPressed: () {
-                                                  Get.toNamed(AppRoutes.register);
-                                                },
-                                                style: TextButton.styleFrom(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                                                  minimumSize: Size.zero,
-                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                ),
-                                                child: Text(
-                                                  'Create account',
+                                          FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  'New here?',
                                                   style: AppTypography.bodySmall.copyWith(
-                                                    color: AppColors.primaryPurple,
-                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.textSecondary.withValues(alpha: 0.8),
+                                                    fontSize: 14 * scale,
+                                                    fontWeight: FontWeight.w500,
                                                   ),
                                                 ),
-                                              ),
-                                            ],
+                                                TextButton(
+                                                  onPressed: () {
+                                                    Get.toNamed(AppRoutes.register);
+                                                  },
+                                                  style: TextButton.styleFrom(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                                    minimumSize: Size.zero,
+                                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                  ),
+                                                  child: Text(
+                                                    'Create account',
+                                                    style: AppTypography.bodySmall.copyWith(
+                                                      color: AppColors.primaryPurple,
+                                                      fontWeight: FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -578,9 +593,9 @@ class _LoginPageState extends State<LoginPage> {
                                   ),
                                 ),
                                 
-                                 SizedBox(height: 40 * scale),
+                                 SizedBox(height: (compact ? 12 : 40) * scale),
                                 
-                                  SizedBox(height: (isKeyboardOpen ? 30 : 60) * scale),
+                                  SizedBox(height: (isKeyboardOpen ? 30 : compact ? 8 : 60) * scale),
                                 ],
                               ),
                             ),
@@ -599,6 +614,26 @@ class _LoginPageState extends State<LoginPage> {
         ),
         ),
       ),
+    );
+  }
+
+  /// On a short window the form is laid out at its natural size, then scaled
+  /// down so the social buttons stay visible. Taller phones keep scrolling.
+  Widget _fitLoginForm({
+    required bool compact,
+    required double width,
+    required Widget child,
+  }) {
+    if (!compact) {
+      return SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: child,
+      );
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.center,
+      child: SizedBox(width: width, child: child),
     );
   }
 

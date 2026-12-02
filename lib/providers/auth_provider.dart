@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:get/get.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
@@ -68,7 +69,24 @@ class AuthProvider extends ChangeNotifier {
       await _authService.initializeAuth();
       final isLoggedIn = await _authService.isLoggedIn();
 
-      if (isLoggedIn) {
+      // Fast path: tokens + cached user -> restore the session immediately and
+      // validate it in the background. Startup must not depend on the network:
+      // after the access token expires (30 min) loading the user needs /me ->
+      // refresh -> /me, which on a slow server/network outlasted the splash
+      // wait and sent logged-in users to the login screen.
+      final cachedUser = isLoggedIn ? await _authService.getStoredUser() : null;
+      if (cachedUser != null) {
+        _user.value = cachedUser;
+        final roleVal = cachedUser.profile?.role ?? (cachedUser.isAdmin || cachedUser.isSuperuser ? 'admin' : (cachedUser.isMerchant ? 'merchant' : 'customer'));
+        _userRole.value = (cachedUser.isAdmin || cachedUser.isSuperuser || roleVal == 'admin') ? 'admin' : roleVal;
+        _isAuthenticated.value = true;
+        debugPrint(
+          'DEBUG AuthProvider._initializeAuth: restored cached session user=${cachedUser.email}, _userRole=${_userRole.value}',
+        );
+        // Refreshes the token if needed; only logs out if the refresh token
+        // is rejected by the server.
+        unawaited(refreshUser());
+      } else if (isLoggedIn) {
         ApiUser? user;
         try {
           user = await _authService.getCurrentUser();

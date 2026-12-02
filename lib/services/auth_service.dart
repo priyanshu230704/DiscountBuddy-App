@@ -649,7 +649,13 @@ class AuthService {
   Future<ApiUser?> getCurrentUser() async {
     try {
       final response = await _apiService.get(ApiEndpoints.currentUser);
-      return ApiUser.fromJson(response);
+      final user = ApiUser.fromJson(response);
+      // Cache it so the next cold start can restore the session without
+      // waiting on the network (email login responses carry no user object).
+      try {
+        await _storage.write(key: _userKey, value: jsonEncode(user.toJson()));
+      } catch (_) {}
+      return user;
     } catch (e) {
       return null;
     }

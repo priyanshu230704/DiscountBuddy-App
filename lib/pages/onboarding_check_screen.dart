@@ -24,12 +24,13 @@ class _OnboardingCheckScreenState extends State<OnboardingCheckScreen> {
   }
 
   Future<void> _checkOnboardingAndAuth() async {
-    // Wait for AuthProvider to finish initializing
-    // Check if it's still loading, wait a bit
-    int attempts = 0;
-    while (_authProvider.isLoading && attempts < 20) {
+    // Wait for AuthProvider to finish initializing. This used to give up after
+    // 2s, which on a slow network/server routed logged-in users to the login
+    // screen while the token refresh was still in flight. A cached session
+    // resolves instantly; the cap only bounds the uncached network path.
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
+    while (_authProvider.isLoading && DateTime.now().isBefore(deadline)) {
       await Future.delayed(const Duration(milliseconds: 100));
-      attempts++;
     }
 
     // Check if user has completed onboarding

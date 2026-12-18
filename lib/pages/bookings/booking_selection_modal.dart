@@ -10,6 +10,8 @@ import '../../components/buttons.dart';
 import '../../components/inputs.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../providers/auth_provider.dart';
+import '../../utils/uk_phone.dart';
+import '../../models/user_interactions.dart' show BookingStatus;
 import '../deals/redeem_offer_modal.dart';
 import '../../widgets/generic_bottom_sheet.dart';
 
@@ -29,6 +31,17 @@ class _BookingSelectionModalState extends State<BookingSelectionModal> {
   int _guestCount = 2;
   bool _isBooking = false;
   final TextEditingController _requestsController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController(
+    text: UkPhone.normalise(AuthProvider().user?.profile?.phoneNumber) ?? '',
+  );
+  String? _phoneError;
+
+  @override
+  void dispose() {
+    _requestsController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
 
   /// Bookable times every 30 minutes across all of the day's opening windows.
   ///
@@ -94,6 +107,12 @@ class _BookingSelectionModalState extends State<BookingSelectionModal> {
       return;
     }
 
+    final phone = UkPhone.normalise(_phoneController.text);
+    if (phone == null) {
+      setState(() => _phoneError = UkPhone.error);
+      return;
+    }
+
     setState(() {
       _isBooking = true;
     });
@@ -108,13 +127,13 @@ class _BookingSelectionModalState extends State<BookingSelectionModal> {
         minute: int.parse(timeParts[1]),
       );
 
-      await _restaurantService.createBooking(
+      final booking = await _restaurantService.createBooking(
         restaurantId: int.parse(widget.restaurant.id),
         bookingDate: bookingDateTime,
         numberOfGuests: _guestCount,
         specialRequests: _requestsController.text,
         contactName: AuthProvider().user?.email ?? 'Guest',
-        contactPhone: '',
+        contactPhone: phone,
       );
 
       AnalyticsService.instance.bookingCreated(
@@ -137,7 +156,9 @@ class _BookingSelectionModalState extends State<BookingSelectionModal> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Booking confirmed! Ready to redeem offer.'),
+            content: Text(booking.status == BookingStatus.confirmed
+                ? 'Booking confirmed! Ready to redeem offer.'
+                : 'Booking request sent. Ready to redeem offer.'),
             backgroundColor: AppColors.primary,
           ),
         );
@@ -336,6 +357,29 @@ class _BookingSelectionModalState extends State<BookingSelectionModal> {
                   ),
                 ),
               SizedBox(height: AppSpacing.xxl),
+
+              // Mobile number (required: restaurants call diners who are running late)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+                child: TextField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 20,
+                  onChanged: (_) {
+                    if (_phoneError != null) setState(() => _phoneError = null);
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Mobile number',
+                    hintText: UkPhone.hint,
+                    hintStyle: const TextStyle(color: Colors.grey),
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                    prefixIcon: const Icon(Icons.phone_outlined),
+                    errorText: _phoneError,
+                    counterText: '',
+                  ),
+                ),
+              ),
+              SizedBox(height: AppSpacing.lg),
 
               // Special Requests
               Padding(

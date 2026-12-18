@@ -11,6 +11,7 @@ class ApiEndpoints {
   // Unified social login endpoint
   static const String oauthLogin = '/users/oauth';
   static const String currentUser = '/users/me';
+  static const String marketingConsent = '/users/marketing-consent';
   static const String passwordReset = '/users/password-reset';
   static const String passwordResetRequest = '/users/password-reset/request';
   static const String passwordResetConfirm = '/users/password-reset/confirm';
@@ -68,6 +69,12 @@ class ApiEndpoints {
       '/restaurants/restaurant/manage/$id';
   static const String merchantUpdateOccupancy = '/restaurants/restaurant/occupancy';
   static const String merchantDashboard = '/restaurants/dashboard';
+
+  // Partner Agreement (online signing) — ApiType.merchant
+  static const String agreementCurrent = '/agreements/current';
+  static const String agreementStatus = '/agreements/status';
+  static const String agreementSendOtp = '/agreements/send-otp';
+  static const String agreementAccept = '/agreements/accept';
 
   static const String merchantDeals = '/restaurants/deals';
   static String merchantDealDetail(int id) => '/restaurants/deals/$id';

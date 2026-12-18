@@ -12,6 +12,7 @@ import '../models/user_interactions.dart';
 import 'loyalty/loyalty_cards_screen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../config/environment.dart';
+import '../widgets/marketing_consent_sheet.dart';
 
 /// Profile Screen - NeoTaste style
 class ProfilePage extends StatefulWidget {
@@ -98,6 +99,12 @@ class _ProfilePageState extends State<ProfilePage> {
           Get.toNamed(AppRoutes.helpSupport);
         },
       ),
+      if (_authProvider.isAuthenticated && !_authProvider.isMerchant)
+        _ProfileMenuItem(
+          icon: Icons.mark_email_read_outlined,
+          title: 'Email preferences',
+          onTap: () => MarketingEmailsSettingsSheet.show(context),
+        ),
       if (!_authProvider.isMerchant)
         _ProfileMenuItem(
           icon: Icons.stars_rounded,

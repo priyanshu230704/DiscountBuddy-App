@@ -6,6 +6,7 @@ import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_gradient_button.dart';
 import '../../components/app_app_bar.dart';
 import '../../components/inputs.dart';
+import 'partner_agreement_page.dart';
 import '../../services/merchant_service.dart';
 import '../../services/location_service.dart';
 import 'package:image_picker/image_picker.dart';
@@ -47,6 +48,9 @@ class _AddRestaurantPageState extends State<AddRestaurantPage> {
   bool _bookingStatusDirty = false;
   bool _isFormDirty = false;
   final _loyaltyRequiredRedemptionsController = TextEditingController();
+  // Auto table booking: bookings up to this many tables are confirmed instantly.
+  final _totalTablesController = TextEditingController();
+  final _autoConfirmLimitController = TextEditingController();
   final _loyaltyRewardDescriptionController = TextEditingController();
 
   List<Map<String, dynamic>> _cities = [];
@@ -334,6 +338,8 @@ class _AddRestaurantPageState extends State<AddRestaurantPage> {
 
   @override
   void dispose() {
+    _totalTablesController.dispose();
+    _autoConfirmLimitController.dispose();
     _nameController.dispose();
     _slugController.dispose();
     _descriptionController.dispose();
@@ -469,6 +475,10 @@ class _AddRestaurantPageState extends State<AddRestaurantPage> {
     _loyaltyRequiredRedemptionsController.text = restaurant['loyalty_required_redemptions']?.toString() ?? '';
     _loyaltyRewardDescriptionController.text = restaurant['loyalty_reward_description'] as String? ?? '';
     _bookingsEnabled = restaurant['bookings_enabled'] as bool? ?? true;
+    _totalTablesController.text = restaurant['total_tables']?.toString() ?? '';
+    final autoLimit = restaurant['auto_confirm_table_limit'];
+    _autoConfirmLimitController.text =
+        (autoLimit == null || autoLimit == 0) ? '' : autoLimit.toString();
 
     // Load opening hours from slots (preferred) or the legacy JSON map.
     _loadOpeningHoursFromRestaurant(restaurant);
@@ -738,6 +748,10 @@ class _AddRestaurantPageState extends State<AddRestaurantPage> {
         if (openingHours.isNotEmpty) 'opening_hours': openingHours,
         'loyalty_card_enabled': _loyaltyCardEnabled,
         'bookings_enabled': _bookingsEnabled,
+        // null clears it (the server allows "not set").
+        'total_tables': int.tryParse(_totalTablesController.text.trim()),
+        'auto_confirm_table_limit':
+            int.tryParse(_autoConfirmLimitController.text.trim()) ?? 0,
         if (_loyaltyCardEnabled) ...{
           'loyalty_required_redemptions': int.tryParse(_loyaltyRequiredRedemptionsController.text.trim()) ?? 0,
           'loyalty_reward_description': _loyaltyRewardDescriptionController.text.trim(),
@@ -755,6 +769,7 @@ class _AddRestaurantPageState extends State<AddRestaurantPage> {
                 value == '' ||
                 (value is List && value.isEmpty)) &&
             key != 'city_id' &&
+            key != 'total_tables' &&
             key != 'category_ids' &&
             key != 'facility_ids' &&
             key != 'cuisine_ids' &&
@@ -783,7 +798,7 @@ class _AddRestaurantPageState extends State<AddRestaurantPage> {
         }
       } else {
         // Create new restaurant
-        await _merchantService.createRestaurant(restaurantData);
+        final created = await _merchantService.createRestaurant(restaurantData);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -791,7 +806,18 @@ class _AddRestaurantPageState extends State<AddRestaurantPage> {
               backgroundColor: AppColors.success,
             ),
           );
-          Navigator.pop(context, true);
+          // Next step for a new restaurant: accept the Partner Agreement online.
+          final newId = created['id'] ?? created['restaurant_id'];
+          if (newId is int) {
+            await Navigator.of(context).pushReplacement(MaterialPageRoute(
+              builder: (_) => PartnerAgreementPage(
+                restaurantId: newId,
+                restaurantName: _nameController.text.trim(),
+              ),
+            ), result: true);
+          } else {
+            Navigator.pop(context, true);
+          }
         }
       }
     } catch (e) {
@@ -1667,6 +1693,45 @@ class _AddRestaurantPageState extends State<AddRestaurantPage> {
                                ),
                              ],
                            ),
+                         ),
+                         const SizedBox(height: AppSpacing.lg),
+                         AppTextField(
+                           controller: _totalTablesController,
+                           label: 'Total tables',
+                           hintText: 'e.g. 15',
+                           keyboardType: TextInputType.number,
+                           onChanged: (_) => _isFormDirty = true,
+                           validator: (value) {
+                             final text = value?.trim() ?? '';
+                             if (text.isEmpty) return null;
+                             final val = int.tryParse(text);
+                             if (val == null || val < 1) return 'Must be a number greater than 0';
+                             return null;
+                           },
+                         ),
+                         const SizedBox(height: AppSpacing.lg),
+                         AppTextField(
+                           controller: _autoConfirmLimitController,
+                           label: 'Tables that can be booked automatically',
+                           hintText: 'e.g. 4 (leave empty to confirm every booking yourself)',
+                           keyboardType: TextInputType.number,
+                           onChanged: (_) => _isFormDirty = true,
+                           validator: (value) {
+                             final text = value?.trim() ?? '';
+                             if (text.isEmpty) return null;
+                             final val = int.tryParse(text);
+                             if (val == null || val < 0) return 'Must be 0 or more';
+                             final total = int.tryParse(_totalTablesController.text.trim());
+                             if (total == null && val > 0) return 'Enter your total tables first';
+                             if (total != null && val > total) return 'Cannot be more than your total tables';
+                             return null;
+                           },
+                         ),
+                         const SizedBox(height: AppSpacing.sm),
+                         Text(
+                           'Bookings within this number of tables (at the same time) are confirmed instantly. '
+                           'Anything over it waits for you to confirm.',
+                           style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
                          ),
                        ],
                      ),

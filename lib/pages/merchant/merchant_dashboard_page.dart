@@ -6,6 +6,8 @@ import '../../services/merchant_service.dart';
 import '../../routes/app_routes.dart';
 import 'dart:async';
 import '../../providers/notification_provider.dart';
+import '../../services/agreement_service.dart';
+import 'partner_agreement_page.dart';
 
 /// Merchant Dashboard Page - Central hub for restaurant owners
 class MerchantDashboardPage extends StatefulWidget {
@@ -37,6 +39,10 @@ class _MerchantDashboardPageState extends State<MerchantDashboardPage>
   String _selectedRestaurantName = 'All Restaurants';
 
   final MerchantService _merchantService = MerchantService();
+  final AgreementService _agreementService = AgreementService();
+
+  /// Restaurants whose Partner Agreement still needs accepting (none yet, or a new version).
+  List<Map<String, dynamic>> _agreementsToSign = [];
 
   @override
   void initState() {
@@ -47,7 +53,78 @@ class _MerchantDashboardPageState extends State<MerchantDashboardPage>
       // Defer: fetchUnreadCount() notifies listeners; cannot run during build.
       _notificationProvider.fetchUnreadCount(true);
       _fetchDashboardData();
+      _fetchAgreementStatus();
     });
+  }
+
+  Future<void> _fetchAgreementStatus() async {
+    try {
+      final rows = await _agreementService.getStatus();
+      if (!mounted) return;
+      setState(() {
+        _agreementsToSign = rows.where((r) => r['needs_acceptance'] == true).toList();
+      });
+    } catch (e) {
+      // Not critical for the dashboard; the banner simply stays hidden.
+      debugPrint('Agreement status failed: $e');
+    }
+  }
+
+  Future<void> _openAgreement(Map<String, dynamic> row) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PartnerAgreementPage(
+        restaurantId: row['restaurant_id'] as int,
+        restaurantName: row['restaurant_name'] as String? ?? '',
+      ),
+    ));
+    _fetchAgreementStatus();
+  }
+
+  Widget _buildAgreementBanner() {
+    if (_agreementsToSign.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: [
+        for (final row in _agreementsToSign)
+          GestureDetector(
+            onTap: () => _openAgreement(row),
+            child: Container(
+              margin: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.sm, AppSpacing.xl, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF7ED),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4), width: 1.2),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.description_outlined, color: Color(0xFFB45309), size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (row['update_banner'] as Map?)?['text'] as String? ??
+                              'Accept the Partner Agreement',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: const Color(0xFF78350F),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '${row['restaurant_name'] ?? ''}: tap to read and accept',
+                          style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: Color(0xFFB45309)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -139,7 +216,10 @@ class _MerchantDashboardPageState extends State<MerchantDashboardPage>
   Widget build(BuildContext context) {
     return AppScaffold(
       body: RefreshIndicator(
-        onRefresh: _fetchDashboardData,
+        onRefresh: () async {
+          _fetchAgreementStatus();
+          await _fetchDashboardData();
+        },
         color: AppColors.primary,
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(
@@ -150,6 +230,9 @@ class _MerchantDashboardPageState extends State<MerchantDashboardPage>
 
             // Manager Reminders Banner
             SliverToBoxAdapter(child: _buildRemindersBanner()),
+
+            // Partner Agreement still to accept
+            SliverToBoxAdapter(child: _buildAgreementBanner()),
 
             if (_restaurants.length > 1)
               SliverToBoxAdapter(

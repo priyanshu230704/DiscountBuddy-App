@@ -30,6 +30,8 @@ class _RegisterPageState extends State<RegisterPage> {
   final _emailFocusNode = FocusNode();
   String _selectedRole = 'customer'; // 'customer' or 'merchant'
   bool _agreeToTerms = false;
+  // Marketing email consent: always starts unticked (PECR / UK GDPR).
+  bool _marketingOptIn = false;
 
   // Step 1 Fields (Verify & Complete)
   final _otpController = TextEditingController();
@@ -362,6 +364,7 @@ class _RegisterPageState extends State<RegisterPage> {
           otp: _otpController.text.trim(),
           password: _passwordController.text,
           username: _useEmailAsUsername ? null : _usernameController.text.trim(),
+          marketingOptIn: _selectedRole == 'customer' && _marketingOptIn,
         );
 
         if (!success && mounted) {
@@ -890,6 +893,41 @@ class _RegisterPageState extends State<RegisterPage> {
                                       },
                                     ),
                                     const SizedBox(height: 18),
+                                    if (_selectedRole == 'customer') ...[
+                                      // Marketing consent (optional, unticked by default)
+                                      Row(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          SizedBox(
+                                            width: 24,
+                                            height: 24,
+                                            child: Checkbox(
+                                              value: _marketingOptIn,
+                                              onChanged: (value) {
+                                                setState(() => _marketingOptIn = value ?? false);
+                                              },
+                                              activeColor: AppColors.primaryPurple,
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                                              side: BorderSide(color: AppColors.textDisabled, width: 1.5),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: GestureDetector(
+                                              onTap: () => setState(() => _marketingOptIn = !_marketingOptIn),
+                                              child: Text(
+                                                'Email me the best restaurant deals near me. You can unsubscribe at any time.',
+                                                style: AppTypography.bodySmall.copyWith(
+                                                  color: AppColors.textPrimary,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 14),
+                                    ],
                                     // Username Selection
                                     Row(
                                       children: [

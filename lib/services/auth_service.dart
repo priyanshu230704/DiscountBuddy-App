@@ -205,9 +205,16 @@ class AuthService {
     required String otp,
     required String password,
     String? username,
+    bool marketingOptIn = false,
   }) async {
     try {
-      final body = {'email': email, 'otp': otp, 'password': password};
+      final body = <String, dynamic>{
+        'email': email,
+        'otp': otp,
+        'password': password,
+        // Unticked by default: only true when the user ticked the box (PECR consent).
+        'marketing_opt_in': marketingOptIn,
+      };
       if (username != null && username.isNotEmpty) {
         body['username'] = username;
       }
@@ -659,6 +666,23 @@ class AuthService {
     } catch (e) {
       return null;
     }
+  }
+
+  /// Record the user's marketing email choice.
+  /// [source] is one of: signup_checkbox, in_app_prompt, settings_toggle.
+  Future<ApiUser> setMarketingConsent({
+    required bool optIn,
+    required String source,
+  }) async {
+    final response = await _apiService.post(
+      ApiEndpoints.marketingConsent,
+      body: {'opt_in': optIn, 'source': source},
+    );
+    final user = ApiUser.fromJson(response);
+    try {
+      await _storage.write(key: _userKey, value: jsonEncode(user.toJson()));
+    } catch (_) {}
+    return user;
   }
 
   /// Request password reset OTP

@@ -29,7 +29,7 @@ class HelpSupportPage extends StatelessWidget {
             ),
             _buildFAQItem(
               'What do I do if a restaurant refuses a deal?',
-              'Please contact our support team immediately using the button below. We take this very seriously and will resolve it for you.',
+              'Please contact our support team immediately at discountbuddy@markitupgroup.com. We take this very seriously and will resolve it for you.',
             ),
             _buildFAQItem(
               'How do I update my profile?',
@@ -37,7 +37,29 @@ class HelpSupportPage extends StatelessWidget {
             ),
             _buildFAQItem(
               'How to join as restaurant partner?',
-              'To become a restaurant partner, please contact us at contact@discountbuddy.com with your restaurant details, and our team will guide you through the process.',
+              'To become a restaurant partner, please contact us at discountbuddy@markitupgroup.com with your restaurant details, and our team will guide you through the process.',
+            ),
+            SizedBox(height: AppSpacing.lg),
+            Text('Contact us', style: AppTypography.title),
+            SizedBox(height: AppSpacing.md),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: AppRadius.large,
+                border: Border.all(color: AppColors.cardBorder),
+                boxShadow: AppShadows.card,
+              ),
+              child: SelectableText(
+                'Email: discountbuddy@markitupgroup.com\n\n'
+                'MarkitUp Group Ltd (company no. 16979278)\n'
+                'Office 339, Regus Admirals Park, Victory Way\n'
+                'Crossways Business Park\n'
+                'Dartford, Kent, England\n'
+                'DA2 6QD',
+                style: AppTypography.body.copyWith(height: 1.5),
+              ),
             ),
             SizedBox(height: AppSpacing.xxxl),
           ],

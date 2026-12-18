@@ -242,6 +242,7 @@ class AuthProvider extends ChangeNotifier {
     required String otp,
     required String password,
     String? username,
+    bool marketingOptIn = false,
   }) async {
     _isLoading.value = true;
     _errorMessage.value = null;
@@ -253,6 +254,7 @@ class AuthProvider extends ChangeNotifier {
         otp: otp,
         password: password,
         username: username,
+        marketingOptIn: marketingOptIn,
       );
       AnalyticsService.instance.logSignUp(method: 'email');
 
@@ -467,6 +469,26 @@ class AuthProvider extends ChangeNotifier {
     _user.value = null;
     _userRole.value = 'customer';
     notifyListeners();
+  }
+
+  /// Save the marketing email choice (sign-up prompt or settings toggle).
+  /// Returns false if the request failed.
+  Future<bool> setMarketingConsent({
+    required bool optIn,
+    required String source,
+  }) async {
+    try {
+      final user = await _authService.setMarketingConsent(
+        optIn: optIn,
+        source: source,
+      );
+      _user.value = user;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('DEBUG AuthProvider.setMarketingConsent failed: $e');
+      return false;
+    }
   }
 
   /// Refresh user data

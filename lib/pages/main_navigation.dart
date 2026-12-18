@@ -16,6 +16,7 @@ import 'profile_page.dart' show ProfilePage;
 import 'merchant/merchant_restaurants_page.dart';
 import 'merchant/merchant_dashboard_page.dart';
 import '../widgets/login_required_sheet.dart';
+import '../widgets/marketing_consent_sheet.dart';
 
 /// Main navigation with new floating bottom navigation bar
 class MainNavigation extends StatefulWidget {
@@ -85,8 +86,19 @@ class MainNavigationState extends State<MainNavigation> {
       if (mounted) {
         _onAuthStateChanged();
         _logTabScreen(_currentIndex);
+        _maybeAskMarketingConsent();
       }
     });
+  }
+
+  /// One-time marketing email prompt for diners who have never answered.
+  Future<void> _maybeAskMarketingConsent() async {
+    if (!_authProvider.isAuthenticated || _authProvider.isMerchant) return;
+    await _authProvider.refreshUser();
+    // Let the home screen settle before asking.
+    await Future.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
+    await MarketingConsentSheet.maybeShow(context);
   }
 
   @override

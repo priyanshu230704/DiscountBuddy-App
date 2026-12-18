@@ -135,11 +135,19 @@ class UserProfile {
   final ImageVariants profilePicture;
   final bool marketingOptIn;
 
+  /// True only when the user actively opted in (flag + consent timestamp on the server).
+  final bool hasMarketingConsent;
+
+  /// Server says: show the one-time "email me deals?" bottom sheet.
+  final bool showMarketingPrompt;
+
   UserProfile({
     required this.role,
     this.phoneNumber,
     this.profilePicture = const ImageVariants(),
-    this.marketingOptIn = true,
+    this.marketingOptIn = false,
+    this.hasMarketingConsent = false,
+    this.showMarketingPrompt = false,
   });
 
   UserProfile copyWith({
@@ -147,12 +155,16 @@ class UserProfile {
     String? phoneNumber,
     ImageVariants? profilePicture,
     bool? marketingOptIn,
+    bool? hasMarketingConsent,
+    bool? showMarketingPrompt,
   }) {
     return UserProfile(
       role: role ?? this.role,
       phoneNumber: phoneNumber ?? this.phoneNumber,
       profilePicture: profilePicture ?? this.profilePicture,
       marketingOptIn: marketingOptIn ?? this.marketingOptIn,
+      hasMarketingConsent: hasMarketingConsent ?? this.hasMarketingConsent,
+      showMarketingPrompt: showMarketingPrompt ?? this.showMarketingPrompt,
     );
   }
 
@@ -171,7 +183,9 @@ class UserProfile {
       role: json['role'] as String? ?? 'customer',
       phoneNumber: json['phone_number'] as String?,
       profilePicture: parsedProfilePic,
-      marketingOptIn: json['marketing_opt_in'] as bool? ?? true,
+      marketingOptIn: json['marketing_opt_in'] as bool? ?? false,
+      hasMarketingConsent: json['has_marketing_consent'] as bool? ?? false,
+      showMarketingPrompt: json['show_marketing_prompt'] as bool? ?? false,
     );
   }
 
@@ -181,6 +195,8 @@ class UserProfile {
       'phone_number': phoneNumber,
       'profile_picture': profilePicture.toJson(),
       'marketing_opt_in': marketingOptIn,
+      'has_marketing_consent': hasMarketingConsent,
+      'show_marketing_prompt': showMarketingPrompt,
     };
   }
 }

@@ -4,6 +4,8 @@ import 'package:discount_buddy/components/app_app_bar.dart';
 import 'package:discount_buddy/components/layout.dart';
 import 'package:discount_buddy/utils/date_time_utils.dart';
 import '../../core/analytics/analytics_service.dart';
+import '../../providers/auth_provider.dart';
+import '../../utils/uk_phone.dart';
 import '../../services/booking_service.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_gradient_button.dart';
@@ -42,6 +44,9 @@ class _CreateBookingPageState extends State<CreateBookingPage> {
     final now = DateTime.now();
     // Default time: next hour start
     _selectedTime = TimeOfDay(hour: (now.hour + 1) % 24, minute: 0);
+    // Pre-fill a saved mobile number when the profile has a valid one.
+    final saved = UkPhone.normalise(AuthProvider().user?.profile?.phoneNumber);
+    if (saved != null) _phoneController.text = saved;
   }
 
   Future<void> _selectDate(BuildContext context) async {
@@ -116,7 +121,7 @@ class _CreateBookingPageState extends State<CreateBookingPage> {
         return;
       }
 
-      await _bookingService.createBooking(
+      final created = await _bookingService.createBooking(
         restaurantId: widget.restaurantId,
         bookingDate: bookingDateTime,
         numberOfGuests: int.parse(_guestsController.text),
@@ -126,9 +131,7 @@ class _CreateBookingPageState extends State<CreateBookingPage> {
         contactName: _nameController.text.isNotEmpty
             ? _nameController.text
             : null,
-        contactPhone: _phoneController.text.isNotEmpty
-            ? _phoneController.text
-            : null,
+        contactPhone: UkPhone.normalise(_phoneController.text),
       );
 
       AnalyticsService.instance.bookingCreated(
@@ -138,9 +141,12 @@ class _CreateBookingPageState extends State<CreateBookingPage> {
       );
 
       if (mounted) {
+        final confirmed = created['status'] == 'confirmed';
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Booking request sent successfully!'),
+          SnackBar(
+            content: Text(confirmed
+                ? 'Your table is booked and confirmed!'
+                : 'Booking request sent. The restaurant will confirm it shortly.'),
             backgroundColor: AppColors.primaryPurple,
           ),
         );
@@ -156,7 +162,7 @@ class _CreateBookingPageState extends State<CreateBookingPage> {
               'This restaurant is not accepting bookings at the moment. Please try again later.';
         } else if (errorMsg.contains('contact_phone') ||
             errorMsg.contains('no more than 20 characters')) {
-          errorMsg = 'Please enter a valid phone number (up to 15 digits).';
+          errorMsg = UkPhone.error;
         } else {
           errorMsg = errorMsg
               .replaceFirst('Exception: Failed to book: ', '')
@@ -243,12 +249,17 @@ class _CreateBookingPageState extends State<CreateBookingPage> {
                 TextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
-                  maxLength: 15,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone number',
-                    prefixIcon: Icon(Icons.phone_outlined),
+                  maxLength: 20,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  decoration: InputDecoration(
+                    labelText: 'Mobile number',
+                    hintText: UkPhone.hint,
+                    hintStyle: const TextStyle(color: Colors.grey),
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                    prefixIcon: const Icon(Icons.phone_outlined),
                     counterText: '',
                   ),
+                  validator: UkPhone.validate,
                 ),
                 const SizedBox(height: AppSpacing.lg),
 

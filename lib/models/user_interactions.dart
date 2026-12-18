@@ -127,6 +127,8 @@ class Booking {
   final String contactPhone;
   final bool canCancel;
   final DateTime createdAt;
+  /// True when the restaurant's auto-booking rule confirmed it instantly.
+  final bool autoConfirmed;
 
   Booking({
     required this.id,
@@ -144,6 +146,7 @@ class Booking {
     required this.contactPhone,
     required this.canCancel,
     required this.createdAt,
+    this.autoConfirmed = false,
   });
 
   factory Booking.fromJson(Map<String, dynamic> json) {
@@ -162,7 +165,8 @@ class Booking {
       contactName: json['contact_name'] as String? ?? '',
       contactPhone: json['contact_phone'] as String? ?? '',
       canCancel: json['can_cancel'] as bool? ?? false,
-      createdAt: DateTime.parse(json['created_at'] as String),
+      createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ?? DateTime.now(),
+      autoConfirmed: json['auto_confirmed'] as bool? ?? false,
     );
   }
 
